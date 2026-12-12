@@ -13,7 +13,7 @@ $responseData = Array();
  */
 function getAllCourses(){
 	$stmtKurse = DB::get()->prepare(
-		"SELECT id FROM kurs where wirdAngezeigt = 1"
+		"SELECT id FROM kurs where wird_angezeigt = 1"
 	);
 	$stmtKurse->execute();
 
@@ -52,11 +52,13 @@ function getAllCourses(){
 		$row['kursStufe'] = $kurs->getKursStufe();
 		$row['sportArt'] = $kurs->getSportArt();
 		$row['typ'] = $kurs->getTyp();
-		$row['isShown'] = $kurs->getIsShown();
+		$row['isShown'] = $kurs->getIsShown();	
+		$row['isNews'] = $kurs->getIsNews();
 		$row['guide'] = $kurs->getGuide();
 		$row['paddelreiseGruppe'] = $kurs->getPaddelreiseGruppe();
 		$row['linkToJourneyDetailPage'] = $kurs->getLinkToPaddleJourneyDetailPage();
 		$row['anmeldeSchluss'] = $kurs->getAnmeldeSchluss();
+		$row['bildId'] = $kurs->getBildId();
 
 		array_push($responseData, $row);
 	}

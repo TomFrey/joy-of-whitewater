@@ -2,7 +2,7 @@
   @include courseTableFont();
   display: flex;
   flex-flow: column nowrap;
-  padding: $basicHeight 0.5*$basicWidth;
+  padding: 1.5*$basicHeight 0.5*$basicWidth $basicHeight 0.5*$basicWidth;
 }
 
 
@@ -34,6 +34,7 @@
 .course-list-item-detail.js-show{
 	max-height: 2000px;
 	transition: max-height 300ms ease-in-out 1ms;
+	margin-bottom: 0.5*$basicHeight;
 }
 
 .course-list-item-detail__content-wrapper{
@@ -176,13 +177,23 @@ h4.course-list-detail__title::after{
   content: ' - ';
 }
 
+.course-list-detail-image-wrapper{
+	display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.course-list-detail__image{
+	max-width: 90%;
+}
+
 
 
 /* *************************************************** */
 /* *********** ab hier für tablet *******************  */
 @media screen and (min-width: $breakpoint-medium) {   // > 688px
 	.course-list{
-		padding: $basicHeight 2*$basicWidth;
+		padding: 1.5*$basicHeight 2*$basicWidth $basicHeight 2*$basicWidth;
 	  }
 }
 
@@ -193,7 +204,7 @@ h4.course-list-detail__title::after{
 @media screen and (min-width: $breakpoint-large) {
 
   	.course-list{
-    	padding: $basicHeight 2*$basicWidth;
+    	padding: 1.5*$basicHeight 2*$basicWidth $basicHeight 2*$basicWidth;
   	}
 
 	.course-list-item:hover{

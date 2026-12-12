@@ -29,27 +29,56 @@ const CourseDates = (function (RenderCourseDates, Dates) {
 	}
 
 
+	/**
+	 * Sucht aus allen Bildern, das Bild, dass zu diesem Kurs gehört und liefert die Details zurück.
+	 * 
+	 * @param {*} courseImageId -> die Id des Bildes, dass zu diesem Kurs gehört
+	 * @param {*} images        -> alle Bilder die zu einem Kurs gehören
+	 * @returns 
+	 */
+	function getImageDetailsForACourse (courseImageId, images){
+		return images.find((img) => img.id === courseImageId);
+	}
+
+
 	function init() {
 		const promise = new Promise((resolve, reject) => {
 
 			// alle Kursdaten lesen
-			Promise.all([Service.call('GET', '/api/kurse.php'), Service.call('GET', '/api/preise.php') ])
+			Promise.all([Service.call('GET', '/api/kurse.php'), Service.call('GET', '/api/preise.php'), Service.call('GET', '/api/bilder.php')])
+			//Promise.all([Service.call('GET', '/api/kurse.php'), Service.call('GET', '/api/preise.php')])
 			.then((values) => {
 				const courses = values[0];
 				const prices = values[1];
+				const imageForCourses = values[2];
 				
-				// Datum vom Format yyyy-mm-dd ins Format yyyy/mm/dd konvertieren
+				
 				courses.forEach((course) => {
+					// Datum vom Format yyyy-mm-dd ins Format yyyy/mm/dd konvertieren
 					course.vonDatum = Dates.convertToAllBrowsersReadableDate(course.vonDatum);
 					course.bisDatum = Dates.convertToAllBrowsersReadableDate(course.bisDatum);
 
+					// Array mit 'Preis pro Person' erstellen
 					let pricePerPersonArray = getPricePerPerson(course, prices);
 					if(pricePerPersonArray){
 						course.preisKurs = pricePerPersonArray;
 					}
+
+					// Objekt erstellen mit den Daten des Bildes (z.B. Pfad, Alt, Title ...), dass zu einem Kurs gehört
+					if (course.bildId !== null && 
+						course.bildId !== undefined && 
+						course.bildId !== ''){
+							const imageDetailObject = getImageDetailsForACourse(course.bildId, imageForCourses);
+							if (imageDetailObject){
+								//console.log('after getImageData -> '+ JSON.stringify(imageDetailObject));
+								course.bildId = imageDetailObject;
+							}
+					}
 				});
-					// console.log('Kurse -> '+ JSON.stringify(values[0]));
-					// console.log('Preise -> '+ JSON.stringify(values[1]));
+
+					// console.log('courseDates.js -> Kurse -> '+ JSON.stringify(courses));
+					// console.log('courseDates.js -> Preise -> '+ JSON.stringify(values[1]));
+					// console.log('courseDates.js -> Bilder -> '+ JSON.stringify(imageForCourses));
 
 					//Kurse in globaler Varibale speichern
 					coursesFromStaticStorage = courses;
@@ -88,6 +117,8 @@ const CourseDates = (function (RenderCourseDates, Dates) {
 
 					RenderCourseDates.createPaddleJourniesOverview(courses);
 					RenderCourseDates.createPaddleJournies(courses);
+
+					RenderCourseDates.createNewsList(courses, '.course-list-wrapper-news');
 					resolve();
 			})
 			.catch((error) => {

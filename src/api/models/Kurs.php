@@ -5,6 +5,7 @@ class Kurs
 {
 	private $id;
 	private $isShown;
+	private $isNews;
 	private $status;
 	private $statusText;
 	private $name;
@@ -28,6 +29,7 @@ class Kurs
 	private $paddelreiseGruppe;
 	private $linkToPaddelreiseDetail;
 	private $anmeldeSchluss;
+	private $bildId;
 
 
 	public function __construct($id = false)
@@ -62,7 +64,8 @@ class Kurs
 			$this->setSportArt($kurs['sport_art']);
 			$this->setTyp($kurs['typ']);
 			$this->setGuide($kurs['guide']);
-			$this->setIsShown($kurs['wirdAngezeigt']);
+			$this->setIsShown($kurs['wird_angezeigt']);
+			$this->setIsNews($kurs['ist_neuigkeit']);
 			$this->setPaddelreiseGruppe($kurs['paddelreise_gruppe']);
 			$this->setLinkToPaddleJourneyDetailPage($kurs['paddelreise_link_to_detail_page']);
 			$this->setAnzahlPausentage($kurs['anzahl_pausentage']);
@@ -72,6 +75,7 @@ class Kurs
 			$this->setStatus($kurs['status']);
 			$this->setStatusText($kurs['status_text']);
 			$this->setAnmeldeSchluss($kurs['anmelde_schluss']);
+			$this->setBildId($kurs['bild_id']);
 		}
 	}
 
@@ -243,6 +247,16 @@ class Kurs
 		$this->guide = $guide;
 	}
 
+	public function getIsNews()
+	{
+		return $this->isNews;
+	}
+
+	public function setIsNews($isNews)
+	{
+		$this->isNews = $isNews;
+	}
+
 	public function getIsShown()
 	{
 		return $this->isShown;
@@ -346,5 +360,15 @@ class Kurs
 	public function setAnmeldeSchluss($anmeldeSchluss)
 	{
 		$this->anmeldeSchluss = $anmeldeSchluss;
+	}
+
+	public function getBildId()
+	{
+		return $this->bildId;
+	}
+
+	public function setBildId($bildId)
+	{
+		$this->bildId = $bildId;
 	}
 }
