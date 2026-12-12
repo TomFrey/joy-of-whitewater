@@ -195,7 +195,7 @@ const RenderCourseDates = (function (Dates, Globals) {
 
 
 
-	function createADetailOfACourseListItem(title, text, image) {
+	function createADetailOfACourseListItem(title, text, imageObject) {
 		const gridX12DetailElement = document.createElement('div');
 		gridX12DetailElement.classList.add('gridx12');
 
@@ -213,16 +213,17 @@ const RenderCourseDates = (function (Dates, Globals) {
 
 		const gridX12Col2 = document.createElement('div');
 		gridX12Col2.classList.add('gridx12__width6--col2of2');
-		if (image !== undefined && image !== '' && image !== null) {
+		
+		if (imageObject !== undefined && imageObject !== '' && imageObject !== null) {
 			const imgContainer = document.createElement('div');
 			imgContainer.classList.add('course-list-detail-image-wrapper');
 
 			const imgOfDetailElement = document.createElement('img');
 			imgOfDetailElement.classList.add('course-list-detail__image');
 			imgOfDetailElement.setAttribute('loading', 'lazy');
-			imgOfDetailElement.setAttribute('src', image);
-			imgOfDetailElement.setAttribute('alt', 'test alt');
-			imgOfDetailElement.setAttribute('title', 'test title');
+			imgOfDetailElement.setAttribute('src', imageObject.pfad);
+			imgOfDetailElement.setAttribute('alt', imageObject.altTag);
+			imgOfDetailElement.setAttribute('title', imageObject.titleTag);
 
 			imgContainer.appendChild(imgOfDetailElement);
 			gridX12Col2.appendChild(imgContainer);
@@ -411,7 +412,7 @@ const RenderCourseDates = (function (Dates, Globals) {
 			courseDate.beschreibung !== '') {
 			courseListItemDetailContentWrapper.appendChild(createADetailOfACourseListItem('', 
 																						  courseDate.beschreibung, 
-																						  courseDate.bildId !== null && courseDate.bildId !== undefined && courseDate.bildId !== '' ? courseDate.bildId.pfad : null
+																						  courseDate.bildId !== null && courseDate.bildId !== undefined && courseDate.bildId !== '' ? courseDate.imageObject : null
 																						 ));
 		}
 

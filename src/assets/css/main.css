@@ -1741,7 +1741,7 @@ h4.course-list-detail__title::after {
 }
 
 .course-list-detail__image {
-  max-width: 90%;
+  max-width: 100%;
 }
 
 /* *************************************************** */

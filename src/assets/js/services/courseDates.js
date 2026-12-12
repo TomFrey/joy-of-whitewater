@@ -71,7 +71,7 @@ const CourseDates = (function (RenderCourseDates, Dates) {
 							const imageDetailObject = getImageDetailsForACourse(course.bildId, imageForCourses);
 							if (imageDetailObject){
 								//console.log('after getImageData -> '+ JSON.stringify(imageDetailObject));
-								course.bildId = imageDetailObject;
+								course.imageObject = imageDetailObject;
 							}
 					}
 				});
