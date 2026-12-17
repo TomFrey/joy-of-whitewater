@@ -1,4 +1,7 @@
 /* global require */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const gulp = require('gulp');
 const browserSync = require('browser-sync').create();
 const sass = require('gulp-sass')(require('sass'));
@@ -12,8 +15,7 @@ const concat = require('gulp-concat');
 const replace = require('gulp-replace');
 const cleanCss = require('gulp-clean-css');
 const pump = require('pump');
-//const gUtil = require('gulp-util');
-const ftp = require('vinyl-ftp');
+const basicFtp = require('basic-ftp');
 
 const configFile = require('./config.js');
 
@@ -324,37 +326,157 @@ function replaceProductionCredentials(){
 }
 
 
-const getFtpProductionConnection = () => {
-	return ftp.create({
-		host: 'joyofwhitewater.ch',
-		port: 21,
-		user: configFile.config.ftp.user,
-		password: configFile.config.ftp.pass,
-		parallel: 5
-		//log: gUtil.log
-	})
+
+async function deployWithBasicFtp(ftpConfig, ftpDestination, cacheFileName) {
+	const isDryRun = process.argv.includes('--dry-run');
+	const CONCURRENCY = 1; // 4 parallele Uploads (bei Server-Limits auf 2 oder 3 reduzieren)
+
+	let cache = {};
+	if (fs.existsSync(cacheFileName)) {
+		cache = JSON.parse(fs.readFileSync(cacheFileName, 'utf8'));
+	}
+
+	// 1. Alle lokalen Dateien aus ./dist einsammeln & Hashes berechnen
+	const localFiles = new Map();
+	function walkLocal(dir) {
+		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+			const fullPath = path.join(dir, entry.name);
+			if (entry.isDirectory()) {
+				walkLocal(fullPath);
+			} else if (!entry.name.endsWith('.map')) {
+				const relPath = path.relative('./dist', fullPath).replace(/\\/g, '/');
+				const hash = crypto.createHash('md5').update(fs.readFileSync(fullPath)).digest('hex');
+				localFiles.set(relPath, { fullPath, hash });
+			}
+		}
+	}
+	walkLocal('./dist');
+
+	const baseDir = ftpDestination === '/' ? '' : ftpDestination.replace(/\/+$/, '');
+	const ensuredDirs = new Set();
+
+	// Hilfsfunktion: Neue FTP-Verbindung aufbauen
+	async function createConnectedClient() {
+		const c = new basicFtp.Client(30000); // 30 Sek. Timeout statt endlos hängen
+		c.ftp.verbose = false;
+		await c.access({
+			host: ftpConfig.host,
+			port: ftpConfig.port || 21,
+			user: ftpConfig.user,
+			password: ftpConfig.password,
+			secure: ftpConfig.secure ?? false,
+			secureOptions: { rejectUnauthorized: false }
+		});
+		return c;
+	}
+
+	// Hilfsfunktion: Ordner nur 1x pro Lauf auf dem Server prüfen/anlegen
+	async function ensureRemoteDirOnce(client, remoteDir) {
+		if (!remoteDir || remoteDir === '/' || ensuredDirs.has(remoteDir)) return;
+		await client.ensureDir(remoteDir);
+		await client.cd('/'); // Zurück ins Root, damit relative Pfade sauber bleiben
+		ensuredDirs.add(remoteDir);
+	}
+
+	// Liste der zu ladenden Dateien filtern
+	const filesToUpload = [];
+	for (const [relPath, info] of localFiles.entries()) {
+		if (cache[relPath] !== info.hash) {
+			filesToUpload.push({ relPath, ...info });
+		}
+	}
+
+	console.log(`Insgesamt ${localFiles.size} Dateien geprüft. Davon neu/geändert: ${filesToUpload.length}`);
+
+	// 2. Paralleler Upload mit sofortiger Cache-Sicherung
+	if (filesToUpload.length > 0) {
+		let index = 0;
+		let completed = 0;
+
+		const workers = Array.from({ length: Math.min(CONCURRENCY, filesToUpload.length) }, async () => {
+			let client = isDryRun ? null : await createConnectedClient();
+			try {
+				while (index < filesToUpload.length) {
+					const file = filesToUpload[index++];
+					const remotePath = `${baseDir}/${file.relPath}`;
+					const remoteDir = path.posix.dirname(remotePath);
+
+					if (isDryRun) {
+						console.log('[DRY-RUN] Würde hochladen:', remotePath);
+						continue;
+					}
+
+					let success = false;
+					for (let attempt = 1; attempt <= 3 && !success; attempt++) {
+						try {
+							await ensureRemoteDirOnce(client, remoteDir);
+							await client.uploadFrom(file.fullPath, remotePath);
+							success = true;
+						} catch (err) {
+							console.warn(`Fehler bei ${remotePath} (Versuch ${attempt}/3): ${err.message}`);
+							try { client.close(); } catch (_) {}
+							if (attempt === 3) throw err;
+							client = await createConnectedClient();
+						}
+					}
+
+					// Fortschritt & Cache SOFORT speichern (damit bei Abbruch nichts verloren geht)
+					cache[file.relPath] = file.hash;
+					fs.writeFileSync(cacheFileName, JSON.stringify(cache, null, 2));
+					completed++;
+					console.log(`[${completed}/${filesToUpload.length}] Hochgeladen: ${remotePath}`);
+				}
+			} finally {
+				if (client) client.close();
+			}
+		});
+
+		await Promise.all(workers);
+	} else {
+		console.log('Keine neuen oder geänderten Dateien zum Hochladen.');
+	}
+
+	// 3. Verwaiste Dateien auf dem Server löschen (ohne .well-known)
+	const cleanupClient = isDryRun ? null : await createConnectedClient();
+	try {
+		async function cleanRemoteDir(remoteDir, relDir = '') {
+			if (isDryRun) return; // Im Dry-Run bei Erst-Sync optional überspringen oder wie bisher lassen
+			const list = await cleanupClient.list(remoteDir || '/');
+			for (const item of list) {
+				if (item.name === '.' || item.name === '..') continue;
+				if (relDir === '' && item.name === '.well-known') continue;
+
+				const itemRelPath = relDir ? `${relDir}/${item.name}` : item.name;
+				const itemRemotePath = `${remoteDir}/${item.name}`;
+
+				if (item.isDirectory) {
+					await cleanRemoteDir(itemRemotePath, itemRelPath);
+					const localDirPath = path.join('./dist', itemRelPath);
+					if (!fs.existsSync(localDirPath)) {
+						console.log('Lösche leeren Ordner:', itemRemotePath);
+						await cleanupClient.removeDir(itemRemotePath);
+						delete cache[itemRelPath];
+					}
+				} else if (!localFiles.has(itemRelPath)) {
+					console.log('Lösche Datei:', itemRemotePath);
+					await cleanupClient.remove(itemRemotePath);
+					delete cache[itemRelPath];
+				}
+			}
+		}
+
+		await cleanRemoteDir(baseDir || '/');
+
+		if (!isDryRun) {
+			fs.writeFileSync(cacheFileName, JSON.stringify(cache, null, 2));
+		} else {
+			console.log('[DRY-RUN] Prüfung abgeschlossen. Es wurde nichts verändert.');
+		}
+	} finally {
+		if (cleanupClient) cleanupClient.close();
+	}
 }
 
-const getFtpTestConnection = () => {
-	return ftp.create({
-		host: 'joyofwhitewater.mitlinxlernen.ch',
-		port: 21,
-		user: configFile.config.testFtp.user,
-		password: configFile.config.testFtp.pass,
-		parallel: 1,
-		//reload: true
-		//log: gUtil.log
-	})
-}
-
-function remoteDeploy(getFtpConnection, ftpDestination){
-	const connection = getFtpConnection();
-	const localFilesToCopy = ['./dist/**/*'];
-
-	return gulp.src(localFilesToCopy, {buffer: false})
-		//.pipe(connection.newer(ftpDestination)) //nur neue Files hochladen
-		.pipe(connection.dest(ftpDestination))
-}
 
 /**
  * The run task, will launch browserSync and launch index.html files,
@@ -403,10 +525,10 @@ function build(enviroment) {
 		gulp.parallel(	minifyFrontJsForDist,
 						compileScss),
 		gulp.parallel(	minifyCss),
-		gulp.parallel(	//copyApi,
+		gulp.parallel(	copyApi,
 						copyHTML,
 						copyFrontJs,
-						//copyImages,
+						copyImages,
 						copyXml,
 						copyRobotsAndHtaccess,
 						copyGoogleConfirmationFile,
@@ -420,11 +542,34 @@ function build(enviroment) {
 	return building;
 };
 
-exports.build = build();
 
-// Mit 'gulp deployToProduction' wird das Projekt auf den joyofwhitewater.ch FTP Server gestellt
-exports.deployToProduction = gulp.series(build(), remoteDeploy.bind(this, getFtpProductionConnection, '/httpdocs'));
+exports.build = (cb) => build()(cb);
 
-// Mit 'gulp deployToTest' wird das Projekt auf den joyofwhitewater.mitlinxlernen.ch FTP Server gestellt
-exports.deployToTest = gulp.series(build('toTestEnviroment'), remoteDeploy.bind(this, getFtpTestConnection, '/'));
 
+exports.deployToProduction = gulp.series(
+	(cb) => build()(cb),
+	() => deployWithBasicFtp(
+		{
+			host: 'joyofwhitewater.ch',
+			user: configFile.config.ftp.user,
+			password: configFile.config.ftp.pass,
+			secure: true // falls dein Server unverschlüsseltes FTP nutzt: auf false setzen
+		},
+		'/httpdocs',
+		'.deploy-cache-prod.json'
+	)
+);
+
+exports.deployToTest = gulp.series(
+	(cb) => build('toTestEnviroment')(cb),
+	() => deployWithBasicFtp(
+		{
+			host: 'joyofwhitewater.mitlinxlernen.ch',
+			user: configFile.config.testFtp.user,
+			password: configFile.config.testFtp.pass,
+			secure: true // falls dein Server unverschlüsseltes FTP nutzt: auf false setzen
+		},
+		'/',
+		'.deploy-cache-test.json'
+	)
+);

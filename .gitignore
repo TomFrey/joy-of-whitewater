@@ -27,3 +27,7 @@ config.js
 !.yarn/plugins
 !.yarn/sdks
 !.yarn/versions
+
+# durch diese zwei Dateien weiss man, welche Files beim Upload geändert haben
+.deploy-cache-prod.json
+.deploy-cache-test.json
